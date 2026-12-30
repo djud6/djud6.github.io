@@ -114,10 +114,6 @@ ul.clean{padding-left:1.2rem;margin:8px 0} ul.clean li{margin:5px 0}
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h8l6 6v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Zm7 1.5V9h5.5L13 3.5ZM8 13h8v1.6H8V13Zm0 3.4h8V18H8v-1.6Z"/></svg>
     Read the paper (PDF, 22 pages)
   </a>
-  <a class="btn btn-dark" href="https://github.com/djud6/focus-tool/tree/brain-dump/ml/brain-dump" target="_blank" rel="noopener noreferrer">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .7a11.3 11.3 0 0 0-3.6 22c.6.1.8-.3.8-.6v-2.2c-3.3.7-4-1.4-4-1.4-.5-1.4-1.3-1.8-1.3-1.8-1.1-.8.1-.8.1-.8 1.2.1 1.9 1.2 1.9 1.2 1.1 1.9 2.9 1.3 3.6 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.3-.1-.3-.5-1.6.1-3.3 0 0 1-.3 3.5 1.3a12 12 0 0 1 6.4 0C17 4.5 18 4.8 18 4.8c.6 1.7.2 3 .1 3.3.8.9 1.2 2 1.2 3.3 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.2c0 .3.2.7.8.6A11.3 11.3 0 0 0 12 .7Z"/></svg>
-    View the code on GitHub
-  </a>
 </div>
 
 <div class="stats">
@@ -388,8 +384,8 @@ ul.clean{padding-left:1.2rem;margin:8px 0} ul.clean li{margin:5px 0}
 </ol>
 
 <h2 id="reproduce"><span class="num">14</span>Reproduce it</h2>
-<p class="kicker">Every run's raw output is saved in the repository, so every score can be rechecked in about a second without running a model.</p>
-<pre><code># from ml/brain-dump/ in the repository
+<p class="kicker">Every run's raw output is saved with the project, so every score can be rechecked in about a second without running a model.</p>
+<pre><code># from the project folder
 python gen_train.py --n 1500 --seed 12 --out data/train-v3.jsonl          # regenerate training data
 python baseline.py --name baseline-dev --data data/dev.json                 # rule baseline
 python run_bench.py --model vendor/models/tuned-v3-q4_k_m.gguf --name tuned-v3fix-q4-dev --data data/dev.json --prompt v3
@@ -400,9 +396,8 @@ python score.py runs/tuned-v3fix-q4-dev-nosafe.json --data data/dev.json    # sc
   <p><strong>Read the full paper</strong> for every prompt, the complete training setup, all result tables, the error analysis, the threats to validity and the references.</p>
   <div style="display:flex;gap:10px;flex-wrap:wrap">
     <a class="btn btn-accent" href="brain-dump-paper.pdf" target="_blank" rel="noopener noreferrer">Read the paper (PDF)</a>
-    <a class="btn btn-light" href="https://github.com/djud6/focus-tool/tree/brain-dump/ml/brain-dump" target="_blank" rel="noopener noreferrer">View the code</a>
   </div>
 </div>
 
-<footer>Built with Python, llama.cpp, Qwen3.5-0.8B (Q4_K_M GGUF), Hugging Face PEFT and TRL, and Google Colab. &middot; <a href="brain-dump-paper.pdf" target="_blank" rel="noopener noreferrer">Paper (PDF)</a> &middot; <a href="https://github.com/djud6/focus-tool/tree/brain-dump/ml/brain-dump" target="_blank" rel="noopener noreferrer">Code</a> &middot; <a href="index.html">Portfolio</a></footer>
+<footer>Built with Python, llama.cpp, Qwen3.5-0.8B (Q4_K_M GGUF), Hugging Face PEFT and TRL, and Google Colab. &middot; <a href="brain-dump-paper.pdf" target="_blank" rel="noopener noreferrer">Paper (PDF)</a> &middot; <a href="index.html">Portfolio</a></footer>
 </main></body></html>
