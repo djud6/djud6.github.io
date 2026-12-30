@@ -1,204 +1,408 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Private On-Device Task Extraction with a Small Language Model</title>
-<meta name="description" content="Turning free-form brain dumps into task lists with a 0.8B language model running on a laptop CPU: pre-registered evaluation, rule baseline, and LoRA fine-tuning.">
+<meta name="description" content="Turning free-form brain dumps into task lists with a 0.8B language model running on a laptop CPU: pre-registered evaluation, rule baseline, a copy-the-words redesign, and LoRA fine-tuning.">
 <style>
-:root{--bg:#f5f7fb;--card:#fff;--text:#172033;--muted:#667085;--line:#e3e8ef;--accent:#3157d5;}
-*{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,Arial,sans-serif;line-height:1.6}
-main{max-width:1080px;margin:auto;padding:56px 22px 80px} h1{font-size:clamp(2.25rem,5vw,4rem);line-height:1.05;margin:0 0 16px;letter-spacing:-.04em} h2{margin:48px 0 12px;font-size:1.55rem} h3{margin:.2rem 0 .4rem} .lead{font-size:1.1rem;color:var(--muted);max-width:850px} .pipeline{background:#111827;color:#f9fafb;padding:18px 20px;border-radius:13px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;overflow:auto;margin:18px 0 28px}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:18px} .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;box-shadow:0 3px 14px rgba(16,24,40,.04)} .card p{color:var(--muted);margin:.35rem 0 0} figure{margin:0} figcaption{font-size:.94rem;color:var(--muted);margin-top:8px}
-.full{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin:18px 0} table{width:100%;border-collapse:collapse;background:white;border:1px solid var(--line);border-radius:12px;overflow:hidden} th,td{padding:11px 12px;border-bottom:1px solid var(--line);text-align:left;font-size:.93rem} th{background:#eef2f7} code{background:#eef2f7;padding:2px 5px;border-radius:5px} .note{border-left:4px solid var(--accent);padding:10px 14px;background:#edf2ff;border-radius:7px;margin:16px 0;color:#334155} footer{margin-top:52px;border-top:1px solid var(--line);padding-top:20px;color:var(--muted);font-size:.92rem}
+:root{--bg:#f5f7fb;--card:#fff;--text:#172033;--muted:#667085;--line:#e3e8ef;--accent:#3157d5;--accent-soft:#edf2ff;--good:#177245;--good-soft:#e8f6ee;--bad:#b42318;--bad-soft:#fdecea;}
+*{box-sizing:border-box} html{scroll-behavior:smooth;scroll-padding-top:64px}
+body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,Arial,sans-serif;line-height:1.6}
+main{max-width:1080px;margin:auto;padding:28px 22px 80px}
+h1{font-size:clamp(2.1rem,5vw,3.6rem);line-height:1.06;margin:18px 0 16px;letter-spacing:-.04em}
+h2{margin:56px 0 6px;font-size:1.6rem;letter-spacing:-.01em} h2 .num{color:var(--accent);margin-right:8px}
+h3{margin:.2rem 0 .4rem;font-size:1.05rem}
+.kicker{color:var(--muted);margin:0 0 18px;max-width:820px}
+.lead{font-size:1.1rem;color:var(--muted);max-width:850px}
+.back{color:var(--muted);text-decoration:none;font-size:.92rem} .back:hover{color:var(--accent)}
+.meta{color:var(--muted);font-size:.92rem;margin-top:10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;box-shadow:0 3px 14px rgba(16,24,40,.04)}
+.card p{color:var(--muted);margin:.35rem 0 0}
+.grid>*,.story>*,.flow>*,dl.terms>*{min-width:0}
+.full{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin:18px 0}
+figure{margin:0} figcaption{font-size:.94rem;color:var(--muted);margin-top:10px}
+.scroll{overflow-x:auto;margin:14px 0}
+table{width:100%;border-collapse:collapse;background:white;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+th,td{padding:10px 12px;border-bottom:1px solid var(--line);text-align:left;font-size:.93rem;vertical-align:top}
+th{background:#eef2f7;font-weight:600}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tr.best td{font-weight:600;background:#f7f9ff}
+code{background:#eef2f7;padding:2px 5px;border-radius:5px;font-size:.88em}
+pre{background:#111827;color:#f9fafb;padding:14px 16px;border-radius:11px;overflow:auto;font-size:.85rem;line-height:1.5;margin:10px 0}
+pre code{background:none;padding:0;color:inherit}
+.note{border-left:4px solid var(--accent);padding:10px 14px;background:var(--accent-soft);border-radius:7px;margin:16px 0;color:#334155}
+.note.warn{border-color:#c4320a;background:#fff4ed}
+footer{margin-top:56px;border-top:1px solid var(--line);padding-top:20px;color:var(--muted);font-size:.92rem}
+footer a{color:var(--accent)}
 
-    .hero-actions {
-      display:flex;
-      gap:12px;
-      flex-wrap:wrap;
-      margin-top:22px;
-    }
-    .github-button {
-      display:inline-flex;
-      align-items:center;
-      gap:9px;
-      padding:11px 16px;
-      border-radius:10px;
-      border:1px solid var(--line);
-      background:#111827;
-      color:#fff;
-      font-weight:700;
-      text-decoration:none;
-      transition:transform .18s ease, opacity .18s ease;
-    }
-    .github-button:hover {
-      transform:translateY(-2px);
-      opacity:.92;
-    }
-    .github-button svg {
-      width:18px;
-      height:18px;
-      fill:currentColor;
-    }
+/* Buttons */
+.hero-actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:22px}
+.btn{display:inline-flex;align-items:center;gap:9px;padding:11px 16px;border-radius:10px;border:1px solid var(--line);font-weight:700;text-decoration:none;transition:transform .18s ease,opacity .18s ease}
+.btn:hover{transform:translateY(-2px);opacity:.92}
+.btn svg{width:18px;height:18px;fill:currentColor}
+.btn-dark{background:#111827;color:#fff;border-color:#111827}
+.btn-accent{background:var(--accent);color:#fff;border-color:var(--accent)}
+.btn-light{background:#fff;color:var(--text)}
 
-    /* Headline numbers */
-    .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin:26px 0 8px}
-    .stat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
-    .stat strong{display:block;font-size:1.9rem;letter-spacing:-.03em;line-height:1.1}
-    .stat span{color:var(--muted);font-size:.92rem}
+/* Section nav */
+.toc{position:sticky;top:0;z-index:5;background:rgba(245,247,251,.94);backdrop-filter:blur(6px);border-bottom:1px solid var(--line);margin:0 -22px;padding:10px 22px;display:flex;gap:8px;overflow-x:auto;white-space:nowrap}
+.toc a{font-size:.85rem;color:var(--text);text-decoration:none;padding:5px 11px;border-radius:999px;background:#fff;border:1px solid var(--line)}
+.toc a:hover{border-color:var(--accent);color:var(--accent)}
 
-    /* Brain dump → task list example */
-    .dump{background:#fffdf5;border:1px solid #efe6c8;border-radius:10px;padding:14px 16px;font-size:.98rem;color:#3f3a2a}
-    .tasks{list-style:none;margin:0;padding:0}
-    .tasks li{display:flex;justify-content:space-between;gap:12px;align-items:baseline;padding:9px 2px;border-bottom:1px solid var(--line)}
-    .tasks li:last-child{border-bottom:0}
-    .due{font-size:.82rem;font-weight:600;color:var(--accent);background:#edf2ff;border-radius:999px;padding:2px 10px;white-space:nowrap}
-    .due.none{color:var(--muted);background:#eef2f7}
-    .dropped{color:var(--muted);font-size:.9rem;margin-top:10px}
+/* Headline numbers */
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin:26px 0 8px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+.stat strong{display:block;font-size:1.9rem;letter-spacing:-.03em;line-height:1.1}
+.stat span{color:var(--muted);font-size:.92rem}
 
-    /* Horizontal bar chart (clean dumps) */
-    .bars{display:grid;gap:9px;margin-top:6px}
-    .bar-row{display:grid;grid-template-columns:minmax(150px,240px) 1fr 52px;gap:12px;align-items:center;font-size:.92rem}
-    .bar-label{color:var(--text)}
-    .bar-track{position:relative;height:20px;background:#eef2f7;border-radius:5px}
-    .bar-fill{height:100%;border-radius:5px;background:#b8c2d3}
-    .bar-fill.hi{background:var(--accent)}
-    .bar-fill.rules{background:#172033}
-    .bar-mark{position:absolute;top:-4px;bottom:-4px;border-left:2px dashed #d0472b}
-    .bar-val{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
-    .legend{font-size:.85rem;color:var(--muted);margin-top:10px}
-    .legend i{display:inline-block;width:14px;border-top:2px dashed #d0472b;vertical-align:middle;margin-right:6px}
-    td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
-    tr.best td{font-weight:600}
-    @media (max-width:560px){.bar-row{grid-template-columns:1fr 44px}.bar-label{grid-column:1 / -1;margin-bottom:-6px}}
-  </style></head><body><main>
+/* Story steps */
+.story{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;counter-reset:step;margin-top:14px}
+.step{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px;position:relative}
+.step::before{counter-increment:step;content:counter(step);display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--accent);color:#fff;font-weight:700;font-size:.9rem;margin-bottom:8px}
+.step p{color:var(--muted);margin:.3rem 0 0;font-size:.95rem}
+.step .result{display:inline-block;margin-top:10px;font-weight:700;font-size:.88rem;padding:3px 10px;border-radius:999px;background:#eef2f7}
+.step .result.good{background:var(--good-soft);color:var(--good)} .step .result.bad{background:var(--bad-soft);color:var(--bad)}
+
+/* Glossary */
+dl.terms{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;margin:14px 0 0}
+dl.terms div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+dl.terms dt{font-weight:700} dl.terms dd{margin:2px 0 0;color:var(--muted);font-size:.94rem}
+
+/* Pipeline */
+.flow{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin:16px 0}
+.flow div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;position:relative}
+.flow b{display:block;font-size:.8rem;color:var(--accent);text-transform:uppercase;letter-spacing:.06em}
+.flow span{font-size:.92rem;color:var(--muted)}
+.flow strong{display:block;margin:2px 0}
+
+/* Brain dump example */
+.dump{background:#fffdf5;border:1px solid #efe6c8;border-radius:10px;padding:14px 16px;font-size:.98rem;color:#3f3a2a}
+.tasks{list-style:none;margin:0;padding:0}
+.tasks li{display:flex;justify-content:space-between;gap:12px;align-items:baseline;padding:9px 2px;border-bottom:1px solid var(--line)}
+.tasks li:last-child{border-bottom:0}
+.due{font-size:.82rem;font-weight:600;color:var(--accent);background:var(--accent-soft);border-radius:999px;padding:2px 10px;white-space:nowrap}
+.due.none{color:var(--muted);background:#eef2f7}
+.small{color:var(--muted);font-size:.9rem;margin-top:10px}
+
+/* Bar chart */
+.bars{display:grid;gap:9px;margin-top:6px}
+.bar-row{display:grid;grid-template-columns:minmax(150px,250px) 1fr 52px;gap:12px;align-items:center;font-size:.92rem}
+.bar-track{position:relative;height:20px;background:#eef2f7;border-radius:5px}
+.bar-fill{height:100%;border-radius:5px;background:#b8c2d3}
+.bar-fill.hi{background:var(--accent)} .bar-fill.rules{background:#172033}
+.bar-mark{position:absolute;top:-4px;bottom:-4px;border-left:2px dashed #d0472b}
+.bar-val{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+.legend{font-size:.85rem;color:var(--muted);margin-top:10px}
+.legend i{display:inline-block;width:14px;border-top:2px dashed #d0472b;vertical-align:middle;margin-right:6px}
+
+/* Bug steps */
+ol.steps{padding-left:1.2rem;margin:10px 0} ol.steps li{margin:6px 0}
+ul.clean{padding-left:1.2rem;margin:8px 0} ul.clean li{margin:5px 0}
+
+/* Paper callout */
+.paper{display:flex;gap:18px;align-items:center;justify-content:space-between;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 20px;margin-top:22px}
+.paper p{margin:0;color:var(--muted);max-width:640px}
+.paper strong{color:var(--text)}
+
+@media (max-width:560px){.bar-row{grid-template-columns:1fr 44px}.bar-row>span:first-child{grid-column:1 / -1;margin-bottom:-6px}}
+</style></head><body><main>
+
+<a class="back" href="index.html">&larr; Back to portfolio</a>
 <h1>Private On-Device Task Extraction with a Small Language Model</h1>
-<p class="lead">A user types everything on their mind into a "brain dump", and the app proposes a task list with deadlines. This project tests whether a 0.8-billion-parameter language model (Qwen3.5-0.8B), running on the CPU of an 8 GB laptop so private notes never leave the device, can do that reliably. I compared it against a hand-written rule system, using pass criteria I fixed before testing.</p>
-  <div class="hero-actions">
-    <a class="github-button" href="https://github.com/djud6/focus-tool/tree/brain-dump/ml/brain-dump" target="_blank" rel="noopener noreferrer">
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M12 .7a11.3 11.3 0 0 0-3.6 22c.6.1.8-.3.8-.6v-2.2c-3.3.7-4-1.4-4-1.4-.5-1.4-1.3-1.8-1.3-1.8-1.1-.8.1-.8.1-.8 1.2.1 1.9 1.2 1.9 1.2 1.1 1.9 2.9 1.3 3.6 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.3-.1-.3-.5-1.6.1-3.3 0 0 1-.3 3.5 1.3a12 12 0 0 1 6.4 0C17 4.5 18 4.8 18 4.8c.6 1.7.2 3 .1 3.3.8.9 1.2 2 1.2 3.3 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.2c0 .3.2.7.8.6A11.3 11.3 0 0 0 12 .7Z"/>
-      </svg>
-      View GitHub Repository
-    </a>
-  </div>
-
-<div class="stats">
-  <div class="stat"><strong>1 / 40</strong><span>clean task lists from the stock model (prompt only)</span></div>
-  <div class="stat"><strong>10% → 92%</strong><span>deadline accuracy on 20 unseen dumps after the model copies words and code computes dates</span></div>
-  <div class="stat"><strong>4 → 14 / 15</strong><span>clean dev dumps after LoRA fine-tuning</span></div>
-  <div class="stat"><strong>535 MB</strong><span>quantized model file, 8.5 s p95 latency, under 1 GB RAM</span></div>
+<p class="lead">A user types everything on their mind into a "brain dump", and the app proposes a task list with deadlines. This project tests whether a 0.8-billion-parameter language model (Qwen3.5-0.8B), running on the CPU of an 8 GB laptop so private notes never leave the device, can do that reliably. I compared it against a hand-written rule system, using pass criteria I fixed before testing, then fine-tuned it with LoRA.</p>
+<p class="meta">David Udoeyop &middot; December 2026 &middot; Python, llama.cpp, Qwen3.5-0.8B, Hugging Face PEFT and TRL, Google Colab</p>
+<div class="hero-actions">
+  <a class="btn btn-accent" href="brain-dump-paper.pdf" target="_blank" rel="noopener noreferrer">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h8l6 6v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Zm7 1.5V9h5.5L13 3.5ZM8 13h8v1.6H8V13Zm0 3.4h8V18H8v-1.6Z"/></svg>
+    Read the paper (PDF, 22 pages)
+  </a>
+  <a class="btn btn-dark" href="https://github.com/djud6/focus-tool/tree/brain-dump/ml/brain-dump" target="_blank" rel="noopener noreferrer">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .7a11.3 11.3 0 0 0-3.6 22c.6.1.8-.3.8-.6v-2.2c-3.3.7-4-1.4-4-1.4-.5-1.4-1.3-1.8-1.3-1.8-1.1-.8.1-.8.1-.8 1.2.1 1.9 1.2 1.9 1.2 1.1 1.9 2.9 1.3 3.6 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.3-.1-.3-.5-1.6.1-3.3 0 0 1-.3 3.5 1.3a12 12 0 0 1 6.4 0C17 4.5 18 4.8 18 4.8c.6 1.7.2 3 .1 3.3.8.9 1.2 2 1.2 3.3 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.2c0 .3.2.7.8.6A11.3 11.3 0 0 0 12 .7Z"/></svg>
+    View the code on GitHub
+  </a>
 </div>
 
-<div class="pipeline">brain dump + today's date → Qwen3.5-0.8B (JSON schema) → title · deadline words · source quote → date resolver → grounding checks → review screen</div>
+<div class="stats">
+  <div class="stat"><strong>1 / 40</strong><span>fully correct task lists from the stock model, prompt only</span></div>
+  <div class="stat"><strong>10% &rarr; 92%</strong><span>deadline accuracy on 20 unseen dumps once the model copies words, code computes dates and code checks the answers</span></div>
+  <div class="stat"><strong>4 &rarr; 14 / 15</strong><span>fully correct development dumps after LoRA fine-tuning (rules: 15 / 15)</span></div>
+  <div class="stat"><strong>535 MB</strong><span>quantized model file, 8.5 s p95 latency, under 1 GB of RAM</span></div>
+</div>
 
-<h2>1. The task</h2>
-<p>Real brain dumps are messy. Writers change their minds ("saturday… actually tuesday"), cancel ideas ("nah forget the knitting"), mention one task twice, pack two tasks into one sentence, and mix in feelings. Each kind of mistake costs the user something: a missed task is forgotten, a wrong date causes a missed deadline, and an invented task clutters a list meant to calm them down.</p>
+<nav class="toc" aria-label="Sections">
+  <a href="#summary">Summary</a><a href="#task">The task</a><a href="#terms">Key terms</a><a href="#plan">Plan &amp; criteria</a><a href="#data">Data</a><a href="#failure">Why it failed</a><a href="#redesign">Redesign</a><a href="#verdict">Verdict</a><a href="#finetune">Fine-tuning</a><a href="#bug">The bug</a><a href="#results">Results</a><a href="#analysis">What changed</a><a href="#limits">Limitations</a><a href="#next">Next steps</a><a href="#reproduce">Reproduce</a>
+</nav>
+
+<h2 id="summary">The project in one minute</h2>
+<p class="kicker">Four stages, each one decided by the evidence from the one before.</p>
+<div class="story">
+  <div class="step"><h3>Try the stock model</h3><p>Prompt only, judged against nine pass criteria written in advance. It couldn't do date arithmetic, and it copied example words from the prompt into its answers.</p><span class="result bad">1 of 40 lists fully correct</span></div>
+  <div class="step"><h3>Redesign around it</h3><p>The model copies the deadline words and code turns them into dates. Code checks also confirm every task is grounded in the dump. A hand-written rule system serves as the baseline.</p><span class="result bad">11 of 20 vs rules 17 of 20 &rarr; Decline</span></div>
+  <div class="step"><h3>Fine-tune with LoRA</h3><p>1,500 generated training dumps on a free Colab GPU. The first two exports were secretly the untouched base model. I traced the cause to the export step and fixed it.</p><span class="result">Bug found by comparing file hashes</span></div>
+  <div class="step"><h3>Evaluate the tuned model</h3><p>No missed or invented tasks on the development set, with shorter, faster answers. The old safeguard now removes correct answers.</p><span class="result good">14 of 15 vs rules 15 of 15</span></div>
+</div>
+<div class="paper">
+  <p><strong>Want every detail?</strong> The full paper covers the design, every prompt, the training setup, all results, the error analysis and the threats to validity, with a reproducibility appendix.</p>
+  <a class="btn btn-accent" href="brain-dump-paper.pdf" target="_blank" rel="noopener noreferrer">Read the paper</a>
+</div>
+
+<h2 id="task"><span class="num">1</span>The task</h2>
+<p class="kicker">Real brain dumps are messy. Writers change their minds ("saturday&hellip; actually tuesday"), cancel ideas ("nah forget the knitting"), mention one task twice, pack two tasks into one sentence, and mix in feelings ("honestly so stressed").</p>
 <div class="grid">
   <div class="card">
     <h3>Input: one brain dump</h3>
     <div class="dump">dentist checkup is thursday at 3. hmm actually i moved it to wednesday. need to print the tickets for saturday's show by friday</div>
   </div>
   <div class="card">
-    <h3>Output: tasks for review</h3>
+    <h3>Output: tasks for the user to review</h3>
     <ul class="tasks">
       <li><span>Dentist checkup</span><span class="due">wednesday</span></li>
       <li><span>Print the tickets for Saturday's show</span><span class="due">friday</span></li>
     </ul>
-    <p class="dropped">The newest day wins for the dentist. This is the fine-tuned model's real answer on dev case d10; the stock model dropped the dentist task entirely.</p>
+    <p class="small">The newest day wins for the dentist. This is the fine-tuned model's real answer on dev case d10. The stock model dropped the dentist task entirely.</p>
   </div>
 </div>
-<div class="note"><strong>Why on-device:</strong> dumps name other people and describe private plans, so they should not leave the computer. Running locally also means no per-use fee and it works offline. The target was a 2019 laptop: an Intel i7-8665U, 7.8 GB of RAM, and no GPU.</div>
+<div class="grid" style="margin-top:16px">
+  <div class="card"><h3>Every mistake costs the user</h3><p>A <strong>missed task</strong> is forgotten. A <strong>wrong date</strong> causes a missed deadline. An <strong>invented task</strong> clutters a list that was meant to calm the user down.</p></div>
+  <div class="card"><h3>Rules for a good list</h3><p>One task per action, even if mentioned twice. The newest day wins. Cancelled ideas and feelings are left out. A shopping list is one task. A deadline only when a specific day is named.</p></div>
+  <div class="card"><h3>What it must never do</h3><p>Save anything without the user ticking it, send text off the device, invent a deadline, keep a cancelled idea, or turn a feeling into a task.</p></div>
+</div>
+<div class="note"><strong>Why on-device:</strong> dumps name other people and describe private plans, so they should not leave the computer. Running locally also means no per-use fee, and it works offline. The target was a 2019 laptop: an Intel i7-8665U with 4 cores, 7.8 GB of RAM and no GPU.</div>
 
-<h2>2. Pre-registered pass criteria</h2>
-<p>Before running any model on the test set, I committed the model file hash, the runtime settings, the prompt, and these thresholds, plus a decision rule: ship the model only if it passes every criterion <em>and</em> beats a rule-based baseline on clean-dump rate. With only 15 to 40 dumps per set, I report Wilson 95% intervals, and a metric whose interval crosses its threshold counts as inconclusive, not as a pass.</p>
-<div style="overflow:auto"><table><thead><tr><th>Metric</th><th>Pass if</th><th>User need</th></tr></thead><tbody>
-<tr><td>Invented tasks ÷ proposed tasks</td><td>≤ 5%</td><td>the list stays trustworthy</td></tr>
-<tr><td>Missed tasks ÷ gold tasks</td><td>≤ 10%</td><td>nothing is forgotten</td></tr>
-<tr><td>Dumps with a merge or split</td><td>≤ 10%</td><td>one task per action</td></tr>
-<tr><td>Deadline accuracy</td><td>≥ 90%</td><td>no missed due dates</td></tr>
-<tr><td>Clean-dump rate</td><td>≥ 60%</td><td>most dumps need no fixing</td></tr>
-<tr><td>Warm p95 time per dump</td><td>≤ 10 s</td><td>feels responsive</td></tr>
-<tr><td>Cold start to first answer</td><td>≤ 30 s</td><td>usable soon after launch</td></tr>
-<tr><td>Peak working set</td><td>≤ 1.5 GB</td><td>runs beside other apps on 8 GB</td></tr>
-<tr><td>Installed size (model + runtime)</td><td>≤ 600 MB</td><td>a reasonable download</td></tr>
+<h2 id="terms"><span class="num">2</span>Key terms</h2>
+<p class="kicker">The few ideas you need to read the rest of the page.</p>
+<dl class="terms">
+  <div><dt>Clean (fully correct) dump</dt><dd>A dump whose task list has no missed, invented, merged or split task, and every deadline right. This is the headline score.</dd></div>
+  <div><dt>Gold tasks</dt><dd>The correct answer for each dump, written in advance, that every system is scored against.</dd></div>
+  <div><dt>Dev, test and fresh sets</dt><dd>Dev (15 dumps) is for building systems. Test (40) was used once, then studied. Fresh (20) was locked away until the final run.</dd></div>
+  <div><dt>Pre-registration</dt><dd>Writing down the metrics, pass thresholds and decision rule before seeing any results, so the goalposts can't move.</dd></div>
+  <div><dt>LoRA fine-tuning</dt><dd>Training a small add-on to the model's weights instead of the whole model. Cheap enough for a free GPU; afterwards it is merged back into the model.</dd></div>
+  <div><dt>Quantization (Q4_K_M, GGUF)</dt><dd>Storing weights in about 4 bits so the model shrinks from about 1.56 GB to 0.53 GB and runs on a laptop CPU through llama.cpp.</dd></div>
+  <div><dt>Safeguard (S1&ndash;S3)</dt><dd>Code checks that run on the model's answer before the user sees it: is the quote real, was the task cancelled, is the deadline next to its task?</dd></div>
+  <div><dt>Wilson 95% interval</dt><dd>The range the true rate probably lies in. With 15&ndash;40 dumps it is wide, so a score whose range crosses a threshold counts as inconclusive.</dd></div>
+</dl>
+
+<h2 id="plan"><span class="num">3</span>The plan and the pass criteria</h2>
+<p class="kicker">Try the cheapest option first and spend effort only where the evidence demands it: the stock model with a prompt, then pipeline fixes, then fine-tuning.</p>
+<p>On 2026-11-30, before running any model on the test set, I committed the model file and its hash, the runtime settings (llama.cpp b12844, temperature 0, seed 42, JSON-schema output), the prompt and these thresholds. A second pre-registration on 2026-12-11 added the rule baseline, the reserved fresh set and a decision rule. <em>Proceed</em> if the model passes every criterion and beats the rules on clean dumps. <em>Modify</em> if it only beats the rules. <em>Decline</em> otherwise.</p>
+<div class="scroll"><table><thead><tr><th>Metric</th><th>Pass if</th><th>User need</th></tr></thead><tbody>
+<tr><td>Invented tasks &divide; proposed tasks</td><td>&le; 5%</td><td>the list stays trustworthy</td></tr>
+<tr><td>Missed tasks &divide; gold tasks</td><td>&le; 10%</td><td>nothing is forgotten</td></tr>
+<tr><td>Dumps with a merge or split</td><td>&le; 10%</td><td>one task per action</td></tr>
+<tr><td>Deadline accuracy</td><td>&ge; 90%</td><td>no missed due dates</td></tr>
+<tr><td>Clean-dump rate</td><td>&ge; 60%</td><td>most dumps need no fixing</td></tr>
+<tr><td>Warm p95 time per dump</td><td>&le; 10 s</td><td>feels responsive</td></tr>
+<tr><td>Cold start to first answer</td><td>&le; 30 s</td><td>usable soon after launch</td></tr>
+<tr><td>Peak working set</td><td>&le; 1.5 GB</td><td>runs beside other apps on 8 GB</td></tr>
+<tr><td>Installed size (model + runtime)</td><td>&le; 600 MB</td><td>a reasonable download</td></tr>
 </tbody></table></div>
-<p>There are three evaluation sets: <strong>dev</strong> (15 dumps) for building every system, <strong>test</strong> (40 dumps), and a reserved <strong>fresh</strong> set (20 dumps) committed before any system ran on it, with one run per final system.</p>
+<div class="scroll"><table><thead><tr><th>Date</th><th>What happened</th></tr></thead><tbody>
+<tr><td>2026-11-30</td><td>First pre-registration; the stock model scores 1 of 40 clean on the test set</td></tr>
+<tr><td>2026-12-11</td><td>Second pre-registration committed first; rule baseline, date resolver, prompts v2 and v3, safeguard; dev, test and fresh runs</td></tr>
+<tr><td>2026-12-12</td><td>Course report: recommendation <strong>Decline</strong></td></tr>
+<tr><td>2026-12-28</td><td>Training data generated; two LoRA runs; both exports found byte-identical to the base model</td></tr>
+<tr><td>2026-12-29</td><td>Export bug fixed; the tuned model scores 14 of 15 clean on dev</td></tr>
+</tbody></table></div>
 
-<h2>3. Why the stock model failed</h2>
-<p>Run as-is with a prompt, the model produced a fully correct list for 1 of 40 test dumps. It got 11% of deadlines right and took 49 s at p95. Reading the traces showed two causes:</p>
+<h2 id="data"><span class="num">4</span>The data</h2>
+<p class="kicker">No human writers were available, so every dump is synthetic. The evaluation dumps were written with an LLM and checked by hand. The training dumps come from a template generator.</p>
+<div class="scroll"><table><thead><tr><th>Set</th><th class="num">Dumps</th><th class="num">Gold tasks</th><th class="num">Avg words</th><th>Role</th></tr></thead><tbody>
+<tr><td>Dev</td><td class="num">15</td><td class="num">34</td><td class="num">23</td><td>Building and tuning every system; looked at freely</td></tr>
+<tr><td>Test</td><td class="num">40</td><td class="num">100</td><td class="num">28</td><td>First stock run; its failures shaped the redesign, so it isn't held out</td></tr>
+<tr><td>Fresh</td><td class="num">20</td><td class="num">45</td><td class="num">19</td><td>Committed before any system ran on it; one run per final system</td></tr>
+<tr><td>Training (generated)</td><td class="num">1,500</td><td class="num">4,020</td><td class="num">&ndash;</td><td>LoRA fine-tuning only; never used for scoring</td></tr>
+</tbody></table></div>
+<p>Each evaluation dump is tagged with the situations it tests: plain tasks, relative dates ("by december 10"), deadline changes ("by friday&hellip; no wait, thursday"), dropped ideas, feelings, revisits (one task mentioned twice), and several tasks in one sentence.</p>
+<div class="grid">
+  <div class="card">
+    <h3>How the training generator works</h3>
+    <p>It picks 0 to 5 everyday tasks from its own pool of 66, separate from the evaluation sets. Each task has a 40% chance of a deadline ("by thursday", "tomorrow: &hellip;", "the 10th"). It then mixes in, at random:</p>
+    <ul class="clean small">
+      <li>later revisits;</li>
+      <li>deadline changes, where the newest words become the answer;</li>
+      <li>shopping lists and dropped ideas;</li>
+      <li>venting lines and fillers;</li>
+      <li>tasks joined with "and", and numbered lines.</li>
+    </ul>
+    <p>Every answer is correct by construction, and the generator checks that every quote really appears in the text.</p>
+  </div>
+  <div class="card">
+    <h3>One generated example</h3>
+<pre><code>1 renew my bus pass on wednesday
+2 fill in the visa form by thursday
+3 feeling a bit better than yesterday
+4 also tomorrow: fix the wobbly chair
+5 so actually the chair is now due the 10th</code></pre>
+    <p>Answer: three tasks. The chair's deadline is <code>"the 10th"</code>, the newest words, and the feeling is left out.</p>
+  </div>
+</div>
+
+<h2 id="failure"><span class="num">5</span>Why the stock model failed</h2>
+<p class="kicker">Run as-is with a prompt, the model produced a fully correct list for 1 of 40 test dumps. It missed 18% of tasks, invented 20% of its proposals, got 11% of deadlines right and took 49 s at p95. Reading the outputs showed two causes.</p>
 <div class="grid">
   <div class="card"><h3>It can't do date arithmetic</h3><p>For "pay the electric bill by thursday", written on Monday 2026-11-30, the model answered 2026-11-30: today's date, copied from the prompt. It put the same date on tasks with no deadline at all.</p></div>
-  <div class="card"><h3>It copies prompt examples</h3><p>"fix the leaking tap" came back with <code>when: "by thursday"</code>. Those words appear in the prompt's examples, not in the dump.</p></div>
+  <div class="card"><h3>It copies prompt examples</h3><p>"fix the leaking tap" came back with <code>when: "by thursday"</code>. Those words come from the prompt's examples, not the dump.</p></div>
 </div>
 
-<h2>4. Redesign: the model copies, code computes</h2>
-<p>Following the idea behind program-aided models, I stopped asking the model to compute anything. It now copies the deadline words exactly as written, and a small rule-based resolver turns them into a date. Code then checks every answer before the user sees it.</p>
-<div class="grid">
-  <div class="card"><h3>Copy-the-words schema</h3><p>The model fills <code>title</code>, <code>when</code> (copied deadline words or null) and <code>source_quote</code> under a JSON schema. The prompt no longer shows today's date or any example phrases.</p></div>
-  <div class="card"><h3>Shared date resolver</h3><p>Turns "tomorrow", a weekday, "december 15" or "the 1st" into a date from the reference day. The model pipeline and the rule baseline both use it, so date arithmetic can't explain any difference between them.</p></div>
-  <div class="card"><h3>Grounding safeguard</h3><p>S1 withholds a task whose quote isn't in the dump. S2 unticks a task followed by a cancel phrase. S3 removes deadline words that aren't in the same sentence as the task.</p></div>
-  <div class="card"><h3>Rule baseline</h3><p>No model: clause splitting, about 90 action verbs, feeling and cancel words, and revisit handling. It runs in under 2 ms and uses 24 MB of RAM.</p></div>
+<h2 id="redesign"><span class="num">6</span>The redesign: the model copies, code computes</h2>
+<p class="kicker">Following the idea behind program-aided language models, I stopped asking the model to calculate anything. It copies, code computes, and code checks the result before the user sees it.</p>
+<div class="flow">
+  <div><b>Step 1</b><strong>Capture</strong><span>The dump and today's date</span></div>
+  <div><b>Step 2</b><strong>Model</strong><span>Fills title, copied deadline words and source quote under a JSON schema</span></div>
+  <div><b>Step 3</b><strong>Date resolver</strong><span>Turns "friday" or "the 10th" into a date</span></div>
+  <div><b>Step 4</b><strong>Safeguard</strong><span>Withholds, flags or trims answers that aren't grounded</span></div>
+  <div><b>Step 5</b><strong>Review screen</strong><span>Only tasks the user ticks are saved</span></div>
 </div>
-
-<h2>5. Verdict on the reserved fresh set</h2>
-<p>The redesign raised deadline accuracy on unseen dumps from 10% to 92% and clean dumps from 0 to 11 of 20. The rules still produced more fully correct lists, so the pre-registered decision was <strong>Decline</strong>: don't ship the model.</p>
-<div style="overflow:auto"><table><thead><tr><th>System (fresh, 20 dumps)</th><th class="num">Clean</th><th class="num">Deadline accuracy</th><th class="num">Invented tasks</th></tr></thead><tbody>
-<tr class="best"><td>Rules baseline</td><td class="num">17/20</td><td class="num">100% (42/42)</td><td class="num">0/46</td></tr>
-<tr><td>Stock model, prompt v1</td><td class="num">0/20</td><td class="num">10% (4/40)</td><td class="num">4/51</td></tr>
-<tr><td>Stock model, prompt v3, no safeguard</td><td class="num">4/20</td><td class="num">44% (17/39)</td><td class="num">3/48</td></tr>
-<tr><td>Stock model, prompt v3 + safeguard</td><td class="num">11/20</td><td class="num">92% (36/39)</td><td class="num">2/47</td></tr>
+<div class="scroll"><table><thead><tr><th>Prompt</th><th>What the model was asked to do</th><th>Why it changed</th></tr></thead><tbody>
+<tr><td>v1</td><td>Write each deadline as a date (YYYY-MM-DD), with today's date given in the prompt</td><td>It couldn't do the arithmetic and copied today's date</td></tr>
+<tr><td>v2</td><td>Copy the exact deadline words, for example "by thursday", "tomorrow"; never write a date</td><td>It copied those example words into tasks with no deadline</td></tr>
+<tr><td>v3 (final)</td><td>The same, with the examples removed: "Most tasks have no day: then null."</td><td>Used for every later run and for all fine-tuning</td></tr>
 </tbody></table></div>
-<p>The Wilson 95% intervals for clean-dump rate were 64–95% for the rules and 34–74% for the best model pipeline.</p>
+<div class="scroll"><table><thead><tr><th>Check</th><th>Rule</th><th>Effect</th></tr></thead><tbody>
+<tr><td>S1</td><td>The task's quote isn't found in the dump</td><td>Task withheld</td></tr>
+<tr><td>S2</td><td>A cancel phrase ("nah", "scratch that") follows the quote in the same sentence</td><td>Shown unticked: "possibly cancelled"</td></tr>
+<tr><td>S3</td><td>The deadline words aren't in the same sentence as the task</td><td>Deadline removed, with a note</td></tr>
+</tbody></table></div>
+<div class="grid">
+  <div class="card"><h3>Shared date resolver</h3><p>Turns "today", "tomorrow", a weekday (the next one after today), "december 15" or "the 1st" into a date. The model pipeline and the rule baseline both use it, so date arithmetic can't explain any difference between them.</p></div>
+  <div class="card"><h3>Rule baseline, no AI</h3><p>Splits the dump into clauses and keeps those that start with one of about 90 action verbs. It drops feelings and cancelled ideas, and merges revisits, where a later correction updates the date. It runs in under 2 ms and uses 24 MB of RAM.</p></div>
+</div>
 
-<h2>6. LoRA fine-tuning</h2>
-<p>As a follow-up, I trained a rank-16 LoRA on all linear layers for 2 epochs (188 updates) on a free Colab T4. The data was 1,500 synthetic dumps from a seeded template generator, so every gold answer is exact by construction. The generator covers revisits, deadline changes, dropped ideas, shopping lists and venting lines. I merged the adapter and exported a 535 MB Q4_K_M GGUF, the same format and nearly the same size as the stock file.</p>
+<h2 id="verdict"><span class="num">7</span>The verdict on unseen dumps</h2>
+<p class="kicker">The redesign raised deadline accuracy on the fresh set from 10% to 92%, and clean dumps from 0 to 11 of 20. The rules still produced more fully correct lists, so the pre-registered decision was <strong>Decline</strong>: don't ship the model.</p>
+<div class="scroll"><table><thead><tr><th>System (fresh set, 20 dumps)</th><th class="num">Clean</th><th class="num">Deadline accuracy</th><th class="num">Invented tasks</th></tr></thead><tbody>
+<tr class="best"><td>Rules baseline</td><td class="num">17 / 20</td><td class="num">100% (42/42)</td><td class="num">0 / 46</td></tr>
+<tr><td>Stock model, prompt v1</td><td class="num">0 / 20</td><td class="num">10% (4/40)</td><td class="num">4 / 51</td></tr>
+<tr><td>Stock model, prompt v3, no safeguard</td><td class="num">4 / 20</td><td class="num">44% (17/39)</td><td class="num">3 / 48</td></tr>
+<tr><td>Stock model, prompt v3 + safeguard</td><td class="num">11 / 20</td><td class="num">92% (36/39)</td><td class="num">2 / 47</td></tr>
+</tbody></table></div>
+<p>The Wilson 95% intervals for the clean-dump rate were 64&ndash;95% for the rules and 34&ndash;74% for the best model pipeline. On the test set the model missed fewer tasks than the rules (13 of 100 against 20) but invented far more (20 of 115 against 4).</p>
+
+<h2 id="finetune"><span class="num">8</span>LoRA fine-tuning</h2>
+<p class="kicker">As a follow-up, I trained the model on the 1,500 generated dumps, so it learns the format and the rules by example rather than from the prompt alone.</p>
+<div class="scroll"><table><thead><tr><th>Setting</th><th>Value</th></tr></thead><tbody>
+<tr><td>Base model</td><td>Qwen/Qwen3.5-0.8B from Hugging Face</td></tr>
+<tr><td>LoRA</td><td>rank 16, alpha 32, dropout 0.05, on all linear layers</td></tr>
+<tr><td>Training</td><td>2 epochs, 188 updates, effective batch 16, learning rate 2e-4 with cosine decay; loss on the answer only</td></tr>
+<tr><td>Hardware</td><td>Google Colab, NVIDIA T4 (16 GB), free tier</td></tr>
+<tr><td>Prompt</td><td>The exact v3 prompt, in the model's own chat template, so training and use see the same text</td></tr>
+<tr><td>Export</td><td>Merge the adapter, convert to GGUF, quantize to Q4_K_M: a 534.7 MB file, 2 MB larger than the stock file</td></tr>
+</tbody></table></div>
+
+<h2 id="bug"><span class="num">9</span>The bug that shipped the base model twice</h2>
+<p class="kicker">My first two fine-tuning runs used different data and different output fields, yet their exported files were byte-for-byte identical. Two runs on different data can't produce the same weights, so the bytes had to come from somewhere else.</p>
+<div class="grid">
+  <div class="card">
+    <h3>What went wrong</h3>
+    <ol class="steps small">
+      <li>The base model's repository stores its weights in an unusually named file, with an index that points to it.</li>
+      <li>My export step copied "config files" from the download cache. The cache also held the base weights and that index, and both were copied in.</li>
+      <li>The converter saw the index and followed it to the original weights. It never opened the trained model.</li>
+    </ol>
+  </div>
+  <div class="card">
+    <h3>The fix, and guards so it can't recur</h3>
+    <ul class="clean small">
+      <li>A clean export folder on every run</li>
+      <li>Copy only config and template files, never an index</li>
+      <li>Assert that exactly one weights file exists</li>
+      <li>Check that the trained weights differ from the base model before converting</li>
+      <li>Compare the output file's hash against the known base model</li>
+    </ul>
+  </div>
+</div>
+<div class="note warn">Without that check, the base model's small dev gain (6 of 15 against 5 of 15) could have been reported as a weak fine-tuning result. A second AI coding agent reviewed the notebook independently and pointed at the export step, and I confirmed the cause against the published model files. <strong>The lesson:</strong> a model file's name is a claim and its hash is evidence.</div>
+
+<h2 id="results"><span class="num">10</span>Results on the development set</h2>
+<p class="kicker">The tuned model is the first configuration to pass the 60% clean-dump threshold without help from the safeguard. These are dev-set results, so treat them as promising, not proven (see Limitations).</p>
 <div class="full">
   <figure>
     <div class="bars" role="img" aria-label="Clean dev dumps out of 15 by system: stock prompt v1 0, stock v2 plus safeguard 6, stock v3 no safeguard 4, stock v3 plus safeguard 5, buggy export 6, tuned plus safeguard 10, tuned no safeguard 14, rules 15. Pass threshold is 9.">
-      <div class="bar-row"><span class="bar-label">Stock, prompt v1</span><div class="bar-track"><div class="bar-fill" style="width:0%"></div><span class="bar-mark" style="left:60%"></span></div><span class="bar-val">0</span></div>
-      <div class="bar-row"><span class="bar-label">Stock, v2 + safeguard</span><div class="bar-track"><div class="bar-fill" style="width:40%"></div><span class="bar-mark" style="left:60%"></span></div><span class="bar-val">6</span></div>
-      <div class="bar-row"><span class="bar-label">Stock, v3, no safeguard</span><div class="bar-track"><div class="bar-fill" style="width:26.67%"></div><span class="bar-mark" style="left:60%"></span></div><span class="bar-val">4</span></div>
-      <div class="bar-row"><span class="bar-label">Stock, v3 + safeguard</span><div class="bar-track"><div class="bar-fill" style="width:33.33%"></div><span class="bar-mark" style="left:60%"></span></div><span class="bar-val">5</span></div>
-      <div class="bar-row"><span class="bar-label">Buggy export (base), v3 + safeguard</span><div class="bar-track"><div class="bar-fill" style="width:40%"></div><span class="bar-mark" style="left:60%"></span></div><span class="bar-val">6</span></div>
-      <div class="bar-row"><span class="bar-label">Tuned, v3 + safeguard</span><div class="bar-track"><div class="bar-fill" style="width:66.67%"></div><span class="bar-mark" style="left:60%"></span></div><span class="bar-val">10</span></div>
-      <div class="bar-row"><span class="bar-label"><strong>Tuned, v3, no safeguard</strong></span><div class="bar-track"><div class="bar-fill hi" style="width:93.33%"></div><span class="bar-mark" style="left:60%"></span></div><span class="bar-val">14</span></div>
-      <div class="bar-row"><span class="bar-label">Rules baseline</span><div class="bar-track"><div class="bar-fill rules" style="width:100%"></div><span class="bar-mark" style="left:60%"></span></div><span class="bar-val">15</span></div>
+      <div class="bar-row"><span>Stock, prompt v1</span><div class="bar-track"><div class="bar-fill" style="width:0%"></div><span class="bar-mark" style="left:60%"></span></div><span class="bar-val">0</span></div>
+      <div class="bar-row"><span>Stock, v2 + safeguard</span><div class="bar-track"><div class="bar-fill" style="width:40%"></div><span class="bar-mark" style="left:60%"></span></div><span class="bar-val">6</span></div>
+      <div class="bar-row"><span>Stock, v3, no safeguard</span><div class="bar-track"><div class="bar-fill" style="width:26.67%"></div><span class="bar-mark" style="left:60%"></span></div><span class="bar-val">4</span></div>
+      <div class="bar-row"><span>Stock, v3 + safeguard</span><div class="bar-track"><div class="bar-fill" style="width:33.33%"></div><span class="bar-mark" style="left:60%"></span></div><span class="bar-val">5</span></div>
+      <div class="bar-row"><span>Buggy export (really the base model)</span><div class="bar-track"><div class="bar-fill" style="width:40%"></div><span class="bar-mark" style="left:60%"></span></div><span class="bar-val">6</span></div>
+      <div class="bar-row"><span>Tuned, v3 + safeguard</span><div class="bar-track"><div class="bar-fill" style="width:66.67%"></div><span class="bar-mark" style="left:60%"></span></div><span class="bar-val">10</span></div>
+      <div class="bar-row"><span><strong>Tuned, v3, no safeguard</strong></span><div class="bar-track"><div class="bar-fill hi" style="width:93.33%"></div><span class="bar-mark" style="left:60%"></span></div><span class="bar-val">14</span></div>
+      <div class="bar-row"><span>Rules baseline</span><div class="bar-track"><div class="bar-fill rules" style="width:100%"></div><span class="bar-mark" style="left:60%"></span></div><span class="bar-val">15</span></div>
     </div>
     <p class="legend"><i></i>60% pass threshold (9 of 15)</p>
-    <figcaption>Clean (fully correct) dev dumps out of 15, in the order the systems were built. The tuned model is the first to pass the threshold without the safeguard; the rules still score 15.</figcaption>
+    <figcaption>Clean (fully correct) dev dumps out of 15, in the order the systems were built.</figcaption>
   </figure>
 </div>
-<div style="overflow:auto"><table><thead><tr><th>System (dev)</th><th class="num">Missed</th><th class="num">Invented</th><th class="num">Deadline acc.</th><th class="num">Warm median / p95</th><th class="num">Peak memory</th></tr></thead><tbody>
-<tr><td>Rules baseline</td><td class="num">0%</td><td class="num">0</td><td class="num">100%</td><td class="num">&lt; 2 ms</td><td class="num">24 MB</td></tr>
-<tr><td>Stock, v3 + safeguard</td><td class="num">21%</td><td class="num">3</td><td class="num">92% (24 matched)</td><td class="num">5.8 / 10.1 s</td><td class="num">1,159 MB</td></tr>
-<tr class="best"><td>Tuned, v3, no safeguard</td><td class="num">0%</td><td class="num">0</td><td class="num">97% (34 matched)</td><td class="num">4.3 / 8.5 s</td><td class="num">978 MB</td></tr>
+<div class="scroll"><table><thead><tr><th>System (dev)</th><th class="num">Missed</th><th class="num">Invented</th><th class="num">Deadline acc.</th><th class="num">Splits / merges</th><th class="num">Median / p95</th><th class="num">Cold start</th><th class="num">Peak RAM</th></tr></thead><tbody>
+<tr><td>Rules baseline</td><td class="num">0%</td><td class="num">0</td><td class="num">100%</td><td class="num">0 / 0</td><td class="num">&lt; 2 ms</td><td class="num">&lt; 2 ms</td><td class="num">24 MB</td></tr>
+<tr><td>Stock, v3 + safeguard</td><td class="num">21%</td><td class="num">3</td><td class="num">92% (24 matched)</td><td class="num">3 / 0</td><td class="num">5.8 / 10.1 s</td><td class="num">8.6 s</td><td class="num">1,159 MB</td></tr>
+<tr><td>Tuned, v3 + safeguard</td><td class="num">0%</td><td class="num">0</td><td class="num">85% (34 matched)</td><td class="num">0 / 0</td><td class="num">4.3 / 8.5 s</td><td class="num">14.5 s</td><td class="num">978 MB</td></tr>
+<tr class="best"><td>Tuned, v3, no safeguard</td><td class="num">0%</td><td class="num">0</td><td class="num">97% (34 matched)</td><td class="num">0 / 0</td><td class="num">4.3 / 8.5 s</td><td class="num">14.5 s</td><td class="num">978 MB</td></tr>
 </tbody></table></div>
-<p>Fine-tuning removed every missed and invented task on dev and handled all four deadline-change dumps. It also halved the output length (56 tokens per dump against 112), which is why the tuned model was faster.</p>
+<p class="small">The tuned model passes every runtime criterion: 8.5 s p95, 14.5 s cold start, 0.98 GB RAM, and an installed size within 600 MB. With only 15 dumps, its accuracy criteria are formally inconclusive. Latency was measured on different days with different free memory, so small speed differences are noise.</p>
 
-<h2>7. The safeguard trade-off flipped</h2>
+<h2 id="analysis"><span class="num">11</span>What fine-tuning changed, and what it broke</h2>
+<div class="grid">
+  <div class="card"><h3>Deadline changes now work</h3><p>All four dev dumps where the writer changes a day ("actually i moved it to wednesday") are correct without the safeguard. The generator's deadline-change template teaches exactly this behaviour.</p></div>
+  <div class="card"><h3>No missed or invented tasks</h3><p>Missed tasks fell from 21% to 0%, and invented tasks from 5 to 0. Venting, dropped ideas and revisits all occur in the training data, so the model learned by example to leave them out.</p></div>
+  <div class="card"><h3>Half the output, faster answers</h3><p>The tuned model writes the compact JSON it was trained on: 56 output tokens per dump against 112 for the stock model. That is why it was faster even on a busier machine.</p></div>
+</div>
+<h3 style="margin-top:26px">The safeguard trade-off flipped</h3>
 <p>S3 removes deadline words that aren't in the same sentence as the task. That helps a model that invents deadlines, but it hurts a model that correctly copies a correction from a later sentence.</p>
-<div style="overflow:auto"><table><thead><tr><th>Same raw outputs</th><th class="num">Clean without safeguard</th><th class="num">Clean with safeguard</th><th class="num">Net effect</th></tr></thead><tbody>
-<tr><td>Stock v3, dev</td><td class="num">4/15</td><td class="num">5/15</td><td class="num">+1</td></tr>
-<tr><td>Stock v3, fresh</td><td class="num">4/20</td><td class="num">11/20</td><td class="num">+7</td></tr>
-<tr><td>Stock v3, test</td><td class="num">8/40</td><td class="num">9/40</td><td class="num">+1</td></tr>
-<tr><td>Tuned v3, dev</td><td class="num">14/15</td><td class="num">10/15</td><td class="num">−4</td></tr>
+<div class="scroll"><table><thead><tr><th>Same raw outputs</th><th class="num">Clean without safeguard</th><th class="num">Clean with safeguard</th><th class="num">Net effect</th></tr></thead><tbody>
+<tr><td>Stock v3, dev</td><td class="num">4 / 15</td><td class="num">5 / 15</td><td class="num">+1</td></tr>
+<tr><td>Stock v3, fresh</td><td class="num">4 / 20</td><td class="num">11 / 20</td><td class="num">+7</td></tr>
+<tr><td>Stock v3, test</td><td class="num">8 / 40</td><td class="num">9 / 40</td><td class="num">+1</td></tr>
+<tr class="best"><td>Tuned v3, dev</td><td class="num">14 / 15</td><td class="num">10 / 15</td><td class="num">&minus;4</td></tr>
 </tbody></table></div>
 <div class="note"><strong>Lesson:</strong> a guardrail is fitted to one model's errors, so it has to be re-tested whenever the model changes.</div>
-
-<h2>8. The bug that shipped the base model twice</h2>
-<p>My first two fine-tuning runs used different data and different output fields, yet their exported GGUF files were byte-for-byte identical. Two runs on different data can't produce the same weights, so the bytes had to come from somewhere else.</p>
 <div class="grid">
-  <div class="card"><h3>Cause</h3><p>The base repo ships a <code>model.safetensors.index.json</code>. My copy loop brought that index and the base weights into the export folder, and the GGUF converter followed the index to the original weights. It never opened the merged model.</p></div>
-  <div class="card"><h3>Fix and guards</h3><p>A clean export folder, a filtered copy that skips <code>*.index.json</code>, an assertion that only one weights file exists, a check that the merged weights differ from the base, and a hash check against the known base file.</p></div>
+  <div class="card"><h3>The one remaining error</h3><p>"tonight wash the car and vacuum the inside": the tuned model gave "vacuum the inside" no deadline instead of tonight. The generator probably taught this, because its joined tasks never share a deadline. The fix belongs in the generator.</p></div>
+  <div class="card"><h3>Rules vs model</h3><p>The rules still won on every set, at almost no cost (under 2 ms, 24 MB). They had help: they were written on the dev set, and the dumps are short and tidy. Longer, messier real dumps are the test that would separate the two.</p></div>
 </div>
-<p>Without that check, the base model's small dev gain (6/15 against 5/15) could have been reported as a weak fine-tuning result. The lesson: a model file's name is a claim and its hash is evidence.</p>
 
-<h2>9. What I took away</h2>
+<h2>What I took away</h2>
 <div class="grid">
-  <div class="card"><h3>Make the model copy, let code compute</h3><p>A 0.8B model can't do date arithmetic. Asking it only to copy phrases raised deadline accuracy from 10% to 92% on unseen dumps.</p></div>
+  <div class="card"><h3>Make the model copy, let code compute</h3><p>A 0.8B model can't do date arithmetic. Asking it only to copy phrases, plus the safeguard, raised deadline accuracy from 10% to 92% on unseen dumps.</p></div>
   <div class="card"><h3>Prompt examples leak</h3><p>Small models copy example words into fields. I removed the examples and checked grounding in code.</p></div>
-  <div class="card"><h3>Fine-tuning is cheap</h3><p>188 LoRA updates on template data, on a free GPU, removed missed and invented tasks on dev.</p></div>
-  <div class="card"><h3>Verify the artifact</h3><p>Compare hashes and at least one tensor against the base model before trusting an export.</p></div>
+  <div class="card"><h3>Fine-tuning is cheap</h3><p>188 LoRA updates on template data, on a free GPU, removed missed and invented tasks on dev and halved the output length.</p></div>
+  <div class="card"><h3>Verify the artifact</h3><p>Compare hashes, and at least one tensor, against the base model before trusting an export.</p></div>
+  <div class="card"><h3>Re-test guardrails</h3><p>The same safeguard added 7 clean dumps for the stock model and cost 4 for the tuned one.</p></div>
+  <div class="card"><h3>Decide the rules first</h3><p>Pre-registration made "Decline" an easy, honest call, even after weeks of work on the model.</p></div>
 </div>
 
-<h2>Limitations</h2>
-<p>The fine-tuning result is promising but not established. It rests on 15 dev dumps that shaped every system, so it is not a held-out result, and the tuned model has not been run on the fresh set; the pre-registered Decline still stands. Every dump is synthetic and short (19–28 words on average), the training generator was written after reading dev, and with 15 dumps even 14/15 has a Wilson lower bound of about 70%. The next step is a new pre-registered evaluation on real, consented brain dumps. One promising design to test there: the rules propose by default and the model suggests extra tasks, shown unticked.</p>
-<footer>Built with Python, llama.cpp, Qwen3.5-0.8B (Q4_K_M GGUF), Hugging Face PEFT and TRL, and Google Colab.</footer>
+<h2 id="limits"><span class="num">12</span>Limitations</h2>
+<p class="kicker">The fine-tuning result is promising but not established.</p>
+<ul class="clean">
+  <li><strong>Dev isn't held out.</strong> The 15 dev dumps shaped every system, including the training generator. The tuned model hasn't run on the fresh set, so the pre-registered Decline still stands.</li>
+  <li><strong>All data is synthetic and short</strong> (19&ndash;28 words on average). Real dumps are longer and contain typos, slang and mixed topics.</li>
+  <li><strong>Small samples.</strong> Even 14 of 15 has a Wilson lower bound of about 70% on the clean-dump rate.</li>
+  <li><strong>Two things changed at once.</strong> The tuned file was quantized differently from the stock file. The buggy export, which is the base model through my own pipeline, scored 6 against 5, so that difference explains little of the gain.</li>
+  <li><strong>Limited scope.</strong> One model, one laptop, CPU only, and a fixed set of deadline phrasings. "End of the month" and "next week" are out of scope.</li>
+  <li><strong>The quantization cost is unmeasured.</strong> The full-precision tuned file wasn't evaluated.</li>
+</ul>
+
+<h2 id="next"><span class="num">13</span>Next steps</h2>
+<ol class="steps">
+  <li><strong>A new held-out evaluation</strong> on real, consented brain dumps, pre-registered and run once per system.</li>
+  <li><strong>Rework S3</strong> so it accepts a later-sentence deadline when that sentence names the task and says "actually", "moved" or "instead", as the rule baseline already does.</li>
+  <li><strong>Close the generator's gaps:</strong> shared deadlines, longer dumps, typos, more deadline phrasings.</li>
+  <li><strong>Measure quantization</strong> by comparing full precision with Q4_K_M, and try an importance-matrix quantization.</li>
+  <li><strong>Combine the systems:</strong> rules by default, with the model suggesting extra tasks shown unticked.</li>
+</ol>
+
+<h2 id="reproduce"><span class="num">14</span>Reproduce it</h2>
+<p class="kicker">Every run's raw output is saved in the repository, so every score can be rechecked in about a second without running a model.</p>
+<pre><code># from ml/brain-dump/ in the repository
+python gen_train.py --n 1500 --seed 12 --out data/train-v3.jsonl          # regenerate training data
+python baseline.py --name baseline-dev --data data/dev.json                 # rule baseline
+python run_bench.py --model vendor/models/tuned-v3-q4_k_m.gguf --name tuned-v3fix-q4-dev --data data/dev.json --prompt v3
+python score.py runs/tuned-v3fix-q4-dev-nosafe.json --data data/dev.json    # score a saved run</code></pre>
+<p class="small">Fine-tuning runs in <code>train_v3_colab.ipynb</code> on a free Colab T4. The merge step prints how many weights changed from the base model and stops if none did. Model file hashes and every command are listed in the paper's appendix.</p>
+
+<div class="paper">
+  <p><strong>Read the full paper</strong> for every prompt, the complete training setup, all result tables, the error analysis, the threats to validity and the references.</p>
+  <div style="display:flex;gap:10px;flex-wrap:wrap">
+    <a class="btn btn-accent" href="brain-dump-paper.pdf" target="_blank" rel="noopener noreferrer">Read the paper (PDF)</a>
+    <a class="btn btn-light" href="https://github.com/djud6/focus-tool/tree/brain-dump/ml/brain-dump" target="_blank" rel="noopener noreferrer">View the code</a>
+  </div>
+</div>
+
+<footer>Built with Python, llama.cpp, Qwen3.5-0.8B (Q4_K_M GGUF), Hugging Face PEFT and TRL, and Google Colab. &middot; <a href="brain-dump-paper.pdf" target="_blank" rel="noopener noreferrer">Paper (PDF)</a> &middot; <a href="https://github.com/djud6/focus-tool/tree/brain-dump/ml/brain-dump" target="_blank" rel="noopener noreferrer">Code</a> &middot; <a href="index.html">Portfolio</a></footer>
 </main></body></html>
