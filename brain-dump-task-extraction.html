@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Private On-Device Task Extraction with a Small Language Model</title>
+<meta name="description" content="Turning free-form brain dumps into task lists with a 0.8B language model running on a laptop CPU: pre-registered evaluation, rule baseline, and LoRA fine-tuning.">
+<style>
+:root{--bg:#f5f7fb;--card:#fff;--text:#172033;--muted:#667085;--line:#e3e8ef;--accent:#3157d5;}
+*{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,Arial,sans-serif;line-height:1.6}
+main{max-width:1080px;margin:auto;padding:56px 22px 80px} h1{font-size:clamp(2.25rem,5vw,4rem);line-height:1.05;margin:0 0 16px;letter-spacing:-.04em} h2{margin:48px 0 12px;font-size:1.55rem} h3{margin:.2rem 0 .4rem} .lead{font-size:1.1rem;color:var(--muted);max-width:850px} .pipeline{background:#111827;color:#f9fafb;padding:18px 20px;border-radius:13px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;overflow:auto;margin:18px 0 28px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:18px} .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;box-shadow:0 3px 14px rgba(16,24,40,.04)} .card p{color:var(--muted);margin:.35rem 0 0} figure{margin:0} figcaption{font-size:.94rem;color:var(--muted);margin-top:8px}
+.full{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin:18px 0} table{width:100%;border-collapse:collapse;background:white;border:1px solid var(--line);border-radius:12px;overflow:hidden} th,td{padding:11px 12px;border-bottom:1px solid var(--line);text-align:left;font-size:.93rem} th{background:#eef2f7} code{background:#eef2f7;padding:2px 5px;border-radius:5px} .note{border-left:4px solid var(--accent);padding:10px 14px;background:#edf2ff;border-radius:7px;margin:16px 0;color:#334155} footer{margin-top:52px;border-top:1px solid var(--line);padding-top:20px;color:var(--muted);font-size:.92rem}
+
+    .hero-actions {
+      display:flex;
+      gap:12px;
+      flex-wrap:wrap;
+      margin-top:22px;
+    }
+    .github-button {
+      display:inline-flex;
+      align-items:center;
+      gap:9px;
+      padding:11px 16px;
+      border-radius:10px;
+      border:1px solid var(--line);
+      background:#111827;
+      color:#fff;
+      font-weight:700;
+      text-decoration:none;
+      transition:transform .18s ease, opacity .18s ease;
+    }
+    .github-button:hover {
+      transform:translateY(-2px);
+      opacity:.92;
+    }
+    .github-button svg {
+      width:18px;
+      height:18px;
+      fill:currentColor;
+    }
+
+    /* Headline numbers */
+    .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin:26px 0 8px}
+    .stat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+    .stat strong{display:block;font-size:1.9rem;letter-spacing:-.03em;line-height:1.1}
+    .stat span{color:var(--muted);font-size:.92rem}
+
+    /* Brain dump → task list example */
+    .dump{background:#fffdf5;border:1px solid #efe6c8;border-radius:10px;padding:14px 16px;font-size:.98rem;color:#3f3a2a}
+    .tasks{list-style:none;margin:0;padding:0}
+    .tasks li{display:flex;justify-content:space-between;gap:12px;align-items:baseline;padding:9px 2px;border-bottom:1px solid var(--line)}
+    .tasks li:last-child{border-bottom:0}
+    .due{font-size:.82rem;font-weight:600;color:var(--accent);background:#edf2ff;border-radius:999px;padding:2px 10px;white-space:nowrap}
+    .due.none{color:var(--muted);background:#eef2f7}
+    .dropped{color:var(--muted);font-size:.9rem;margin-top:10px}
+
+    /* Horizontal bar chart (clean dumps) */
+    .bars{display:grid;gap:9px;margin-top:6px}
+    .bar-row{display:grid;grid-template-columns:minmax(150px,240px) 1fr 52px;gap:12px;align-items:center;font-size:.92rem}
+    .bar-label{color:var(--text)}
+    .bar-track{position:relative;height:20px;background:#eef2f7;border-radius:5px}
+    .bar-fill{height:100%;border-radius:5px;background:#b8c2d3}
+    .bar-fill.hi{background:var(--accent)}
+    .bar-fill.rules{background:#172033}
+    .bar-mark{position:absolute;top:-4px;bottom:-4px;border-left:2px dashed #d0472b}
+    .bar-val{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+    .legend{font-size:.85rem;color:var(--muted);margin-top:10px}
+    .legend i{display:inline-block;width:14px;border-top:2px dashed #d0472b;vertical-align:middle;margin-right:6px}
+    td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+    tr.best td{font-weight:600}
+    @media (max-width:560px){.bar-row{grid-template-columns:1fr 44px}.bar-label{grid-column:1 / -1;margin-bottom:-6px}}
+  </style></head><body><main>
+<h1>Private On-Device Task Extraction with a Small Language Model</h1>
+<p class="lead">A user types everything on their mind into a "brain dump", and the app proposes a task list with deadlines. This project tests whether a 0.8-billion-parameter language model (Qwen3.5-0.8B), running on the CPU of an 8 GB laptop so private notes never leave the device, can do that reliably. I compared it against a hand-written rule system, using pass criteria I fixed before testing.</p>
+  <div class="hero-actions">
+    <a class="github-button" href="https://github.com/djud6/focus-tool/tree/brain-dump/ml/brain-dump" target="_blank" rel="noopener noreferrer">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M12 .7a11.3 11.3 0 0 0-3.6 22c.6.1.8-.3.8-.6v-2.2c-3.3.7-4-1.4-4-1.4-.5-1.4-1.3-1.8-1.3-1.8-1.1-.8.1-.8.1-.8 1.2.1 1.9 1.2 1.9 1.2 1.1 1.9 2.9 1.3 3.6 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.3-.1-.3-.5-1.6.1-3.3 0 0 1-.3 3.5 1.3a12 12 0 0 1 6.4 0C17 4.5 18 4.8 18 4.8c.6 1.7.2 3 .1 3.3.8.9 1.2 2 1.2 3.3 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.2c0 .3.2.7.8.6A11.3 11.3 0 0 0 12 .7Z"/>
+      </svg>
+      View GitHub Repository
+    </a>
+  </div>
+
+<div class="stats">
+  <div class="stat"><strong>1 / 40</strong><span>clean task lists from the stock model (prompt only)</span></div>
+  <div class="stat"><strong>10% → 92%</strong><span>deadline accuracy on 20 unseen dumps after the model copies words and code computes dates</span></div>
+  <div class="stat"><strong>4 → 14 / 15</strong><span>clean dev dumps after LoRA fine-tuning</span></div>
+  <div class="stat"><strong>535 MB</strong><span>quantized model file, 8.5 s p95 latency, under 1 GB RAM</span></div>
+</div>
+
+<div class="pipeline">brain dump + today's date → Qwen3.5-0.8B (JSON schema) → title · deadline words · source quote → date resolver → grounding checks → review screen</div>
+
+<h2>1. The task</h2>
+<p>Real brain dumps are messy. Writers change their minds ("saturday… actually tuesday"), cancel ideas ("nah forget the knitting"), mention one task twice, pack two tasks into one sentence, and mix in feelings. Each kind of mistake costs the user something: a missed task is forgotten, a wrong date causes a missed deadline, and an invented task clutters a list meant to calm them down.</p>
+<div class="grid">
+  <div class="card">
+    <h3>Input: one brain dump</h3>
+    <div class="dump">dentist checkup is thursday at 3. hmm actually i moved it to wednesday. need to print the tickets for saturday's show by friday</div>
+  </div>
+  <div class="card">
+    <h3>Output: tasks for review</h3>
+    <ul class="tasks">
+      <li><span>Dentist checkup</span><span class="due">wednesday</span></li>
+      <li><span>Print the tickets for Saturday's show</span><span class="due">friday</span></li>
+    </ul>
+    <p class="dropped">The newest day wins for the dentist. This is the fine-tuned model's real answer on dev case d10; the stock model dropped the dentist task entirely.</p>
+  </div>
+</div>
+<div class="note"><strong>Why on-device:</strong> dumps name other people and describe private plans, so they should not leave the computer. Running locally also means no per-use fee and it works offline. The target was a 2019 laptop: an Intel i7-8665U, 7.8 GB of RAM, and no GPU.</div>
+
+<h2>2. Pre-registered pass criteria</h2>
+<p>Before running any model on the test set, I committed the model file hash, the runtime settings, the prompt, and these thresholds, plus a decision rule: ship the model only if it passes every criterion <em>and</em> beats a rule-based baseline on clean-dump rate. With only 15 to 40 dumps per set, I report Wilson 95% intervals, and a metric whose interval crosses its threshold counts as inconclusive, not as a pass.</p>
+<div style="overflow:auto"><table><thead><tr><th>Metric</th><th>Pass if</th><th>User need</th></tr></thead><tbody>
+<tr><td>Invented tasks ÷ proposed tasks</td><td>≤ 5%</td><td>the list stays trustworthy</td></tr>
+<tr><td>Missed tasks ÷ gold tasks</td><td>≤ 10%</td><td>nothing is forgotten</td></tr>
+<tr><td>Dumps with a merge or split</td><td>≤ 10%</td><td>one task per action</td></tr>
+<tr><td>Deadline accuracy</td><td>≥ 90%</td><td>no missed due dates</td></tr>
+<tr><td>Clean-dump rate</td><td>≥ 60%</td><td>most dumps need no fixing</td></tr>
+<tr><td>Warm p95 time per dump</td><td>≤ 10 s</td><td>feels responsive</td></tr>
+<tr><td>Cold start to first answer</td><td>≤ 30 s</td><td>usable soon after launch</td></tr>
+<tr><td>Peak working set</td><td>≤ 1.5 GB</td><td>runs beside other apps on 8 GB</td></tr>
+<tr><td>Installed size (model + runtime)</td><td>≤ 600 MB</td><td>a reasonable download</td></tr>
+</tbody></table></div>
+<p>There are three evaluation sets: <strong>dev</strong> (15 dumps) for building every system, <strong>test</strong> (40 dumps), and a reserved <strong>fresh</strong> set (20 dumps) committed before any system ran on it, with one run per final system.</p>
+
+<h2>3. Why the stock model failed</h2>
+<p>Run as-is with a prompt, the model produced a fully correct list for 1 of 40 test dumps. It got 11% of deadlines right and took 49 s at p95. Reading the traces showed two causes:</p>
+<div class="grid">
+  <div class="card"><h3>It can't do date arithmetic</h3><p>For "pay the electric bill by thursday", written on Monday 2026-11-30, the model answered 2026-11-30: today's date, copied from the prompt. It put the same date on tasks with no deadline at all.</p></div>
+  <div class="card"><h3>It copies prompt examples</h3><p>"fix the leaking tap" came back with <code>when: "by thursday"</code>. Those words appear in the prompt's examples, not in the dump.</p></div>
+</div>
+
+<h2>4. Redesign: the model copies, code computes</h2>
+<p>Following the idea behind program-aided models, I stopped asking the model to compute anything. It now copies the deadline words exactly as written, and a small rule-based resolver turns them into a date. Code then checks every answer before the user sees it.</p>
+<div class="grid">
+  <div class="card"><h3>Copy-the-words schema</h3><p>The model fills <code>title</code>, <code>when</code> (copied deadline words or null) and <code>source_quote</code> under a JSON schema. The prompt no longer shows today's date or any example phrases.</p></div>
+  <div class="card"><h3>Shared date resolver</h3><p>Turns "tomorrow", a weekday, "december 15" or "the 1st" into a date from the reference day. The model pipeline and the rule baseline both use it, so date arithmetic can't explain any difference between them.</p></div>
+  <div class="card"><h3>Grounding safeguard</h3><p>S1 withholds a task whose quote isn't in the dump. S2 unticks a task followed by a cancel phrase. S3 removes deadline words that aren't in the same sentence as the task.</p></div>
+  <div class="card"><h3>Rule baseline</h3><p>No model: clause splitting, about 90 action verbs, feeling and cancel words, and revisit handling. It runs in under 2 ms and uses 24 MB of RAM.</p></div>
+</div>
+
+<h2>5. Verdict on the reserved fresh set</h2>
+<p>The redesign raised deadline accuracy on unseen dumps from 10% to 92% and clean dumps from 0 to 11 of 20. The rules still produced more fully correct lists, so the pre-registered decision was <strong>Decline</strong>: don't ship the model.</p>
+<div style="overflow:auto"><table><thead><tr><th>System (fresh, 20 dumps)</th><th class="num">Clean</th><th class="num">Deadline accuracy</th><th class="num">Invented tasks</th></tr></thead><tbody>
+<tr class="best"><td>Rules baseline</td><td class="num">17/20</td><td class="num">100% (42/42)</td><td class="num">0/46</td></tr>
+<tr><td>Stock model, prompt v1</td><td class="num">0/20</td><td class="num">10% (4/40)</td><td class="num">4/51</td></tr>
+<tr><td>Stock model, prompt v3, no safeguard</td><td class="num">4/20</td><td class="num">44% (17/39)</td><td class="num">3/48</td></tr>
+<tr><td>Stock model, prompt v3 + safeguard</td><td class="num">11/20</td><td class="num">92% (36/39)</td><td class="num">2/47</td></tr>
+</tbody></table></div>
+<p>The Wilson 95% intervals for clean-dump rate were 64–95% for the rules and 34–74% for the best model pipeline.</p>
+
+<h2>6. LoRA fine-tuning</h2>
+<p>As a follow-up, I trained a rank-16 LoRA on all linear layers for 2 epochs (188 updates) on a free Colab T4. The data was 1,500 synthetic dumps from a seeded template generator, so every gold answer is exact by construction. The generator covers revisits, deadline changes, dropped ideas, shopping lists and venting lines. I merged the adapter and exported a 535 MB Q4_K_M GGUF, the same format and nearly the same size as the stock file.</p>
+<div class="full">
+  <figure>
+    <div class="bars" role="img" aria-label="Clean dev dumps out of 15 by system: stock prompt v1 0, stock v2 plus safeguard 6, stock v3 no safeguard 4, stock v3 plus safeguard 5, buggy export 6, tuned plus safeguard 10, tuned no safeguard 14, rules 15. Pass threshold is 9.">
+      <div class="bar-row"><span class="bar-label">Stock, prompt v1</span><div class="bar-track"><div class="bar-fill" style="width:0%"></div><span class="bar-mark" style="left:60%"></span></div><span class="bar-val">0</span></div>
+      <div class="bar-row"><span class="bar-label">Stock, v2 + safeguard</span><div class="bar-track"><div class="bar-fill" style="width:40%"></div><span class="bar-mark" style="left:60%"></span></div><span class="bar-val">6</span></div>
+      <div class="bar-row"><span class="bar-label">Stock, v3, no safeguard</span><div class="bar-track"><div class="bar-fill" style="width:26.67%"></div><span class="bar-mark" style="left:60%"></span></div><span class="bar-val">4</span></div>
+      <div class="bar-row"><span class="bar-label">Stock, v3 + safeguard</span><div class="bar-track"><div class="bar-fill" style="width:33.33%"></div><span class="bar-mark" style="left:60%"></span></div><span class="bar-val">5</span></div>
+      <div class="bar-row"><span class="bar-label">Buggy export (base), v3 + safeguard</span><div class="bar-track"><div class="bar-fill" style="width:40%"></div><span class="bar-mark" style="left:60%"></span></div><span class="bar-val">6</span></div>
+      <div class="bar-row"><span class="bar-label">Tuned, v3 + safeguard</span><div class="bar-track"><div class="bar-fill" style="width:66.67%"></div><span class="bar-mark" style="left:60%"></span></div><span class="bar-val">10</span></div>
+      <div class="bar-row"><span class="bar-label"><strong>Tuned, v3, no safeguard</strong></span><div class="bar-track"><div class="bar-fill hi" style="width:93.33%"></div><span class="bar-mark" style="left:60%"></span></div><span class="bar-val">14</span></div>
+      <div class="bar-row"><span class="bar-label">Rules baseline</span><div class="bar-track"><div class="bar-fill rules" style="width:100%"></div><span class="bar-mark" style="left:60%"></span></div><span class="bar-val">15</span></div>
+    </div>
+    <p class="legend"><i></i>60% pass threshold (9 of 15)</p>
+    <figcaption>Clean (fully correct) dev dumps out of 15, in the order the systems were built. The tuned model is the first to pass the threshold without the safeguard; the rules still score 15.</figcaption>
+  </figure>
+</div>
+<div style="overflow:auto"><table><thead><tr><th>System (dev)</th><th class="num">Missed</th><th class="num">Invented</th><th class="num">Deadline acc.</th><th class="num">Warm median / p95</th><th class="num">Peak memory</th></tr></thead><tbody>
+<tr><td>Rules baseline</td><td class="num">0%</td><td class="num">0</td><td class="num">100%</td><td class="num">&lt; 2 ms</td><td class="num">24 MB</td></tr>
+<tr><td>Stock, v3 + safeguard</td><td class="num">21%</td><td class="num">3</td><td class="num">92% (24 matched)</td><td class="num">5.8 / 10.1 s</td><td class="num">1,159 MB</td></tr>
+<tr class="best"><td>Tuned, v3, no safeguard</td><td class="num">0%</td><td class="num">0</td><td class="num">97% (34 matched)</td><td class="num">4.3 / 8.5 s</td><td class="num">978 MB</td></tr>
+</tbody></table></div>
+<p>Fine-tuning removed every missed and invented task on dev and handled all four deadline-change dumps. It also halved the output length (56 tokens per dump against 112), which is why the tuned model was faster.</p>
+
+<h2>7. The safeguard trade-off flipped</h2>
+<p>S3 removes deadline words that aren't in the same sentence as the task. That helps a model that invents deadlines, but it hurts a model that correctly copies a correction from a later sentence.</p>
+<div style="overflow:auto"><table><thead><tr><th>Same raw outputs</th><th class="num">Clean without safeguard</th><th class="num">Clean with safeguard</th><th class="num">Net effect</th></tr></thead><tbody>
+<tr><td>Stock v3, dev</td><td class="num">4/15</td><td class="num">5/15</td><td class="num">+1</td></tr>
+<tr><td>Stock v3, fresh</td><td class="num">4/20</td><td class="num">11/20</td><td class="num">+7</td></tr>
+<tr><td>Stock v3, test</td><td class="num">8/40</td><td class="num">9/40</td><td class="num">+1</td></tr>
+<tr><td>Tuned v3, dev</td><td class="num">14/15</td><td class="num">10/15</td><td class="num">−4</td></tr>
+</tbody></table></div>
+<div class="note"><strong>Lesson:</strong> a guardrail is fitted to one model's errors, so it has to be re-tested whenever the model changes.</div>
+
+<h2>8. The bug that shipped the base model twice</h2>
+<p>My first two fine-tuning runs used different data and different output fields, yet their exported GGUF files were byte-for-byte identical. Two runs on different data can't produce the same weights, so the bytes had to come from somewhere else.</p>
+<div class="grid">
+  <div class="card"><h3>Cause</h3><p>The base repo ships a <code>model.safetensors.index.json</code>. My copy loop brought that index and the base weights into the export folder, and the GGUF converter followed the index to the original weights. It never opened the merged model.</p></div>
+  <div class="card"><h3>Fix and guards</h3><p>A clean export folder, a filtered copy that skips <code>*.index.json</code>, an assertion that only one weights file exists, a check that the merged weights differ from the base, and a hash check against the known base file.</p></div>
+</div>
+<p>Without that check, the base model's small dev gain (6/15 against 5/15) could have been reported as a weak fine-tuning result. The lesson: a model file's name is a claim and its hash is evidence.</p>
+
+<h2>9. What I took away</h2>
+<div class="grid">
+  <div class="card"><h3>Make the model copy, let code compute</h3><p>A 0.8B model can't do date arithmetic. Asking it only to copy phrases raised deadline accuracy from 10% to 92% on unseen dumps.</p></div>
+  <div class="card"><h3>Prompt examples leak</h3><p>Small models copy example words into fields. I removed the examples and checked grounding in code.</p></div>
+  <div class="card"><h3>Fine-tuning is cheap</h3><p>188 LoRA updates on template data, on a free GPU, removed missed and invented tasks on dev.</p></div>
+  <div class="card"><h3>Verify the artifact</h3><p>Compare hashes and at least one tensor against the base model before trusting an export.</p></div>
+</div>
+
+<h2>Limitations</h2>
+<p>The fine-tuning result is promising but not established. It rests on 15 dev dumps that shaped every system, so it is not a held-out result, and the tuned model has not been run on the fresh set; the pre-registered Decline still stands. Every dump is synthetic and short (19–28 words on average), the training generator was written after reading dev, and with 15 dumps even 14/15 has a Wilson lower bound of about 70%. The next step is a new pre-registered evaluation on real, consented brain dumps. One promising design to test there: the rules propose by default and the model suggests extra tasks, shown unticked.</p>
+<footer>Built with Python, llama.cpp, Qwen3.5-0.8B (Q4_K_M GGUF), Hugging Face PEFT and TRL, and Google Colab.</footer>
+</main></body></html>
